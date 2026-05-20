@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>รายงานสรุปการมาเรียน - โรงเรียนวัดบางปูน</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://unpkg.com/framer-motion@10.16.4/dist/framer-motion.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['Sarabun', 'sans-serif'] },
+                    colors: { primary: '#4f46e5', secondary: '#ec4899', boy: '#3b82f6', girl: '#ec4899', present: '#10b981', absent: '#ef4444' }
+                }
+            }
+        }
+    </script>
+    <style>
+        body { background-color: #f3f4f6; margin: 0; padding: 20px 0; display: flex; justify-content: center; }
+        .a4-page { width: 210mm; min-height: 297mm; background: white; box-shadow: 0 10px 25px rgba(0,0,0,0.1); padding: 15mm; box-sizing: border-box; position: relative; }
+        .dashboard-table th { text-align: center; padding: 8px; border: 1px solid #e5e7eb; font-size: 13px; }
+        .dashboard-table td { text-align: center; padding: 6px 8px; border: 1px solid #e5e7eb; font-size: 13px; vertical-align: middle; }
+        .row-kindergarten { background-color: #fef3c7; } .row-primary { background-color: #e0f2fe; } .row-secondary { background-color: #fce7f3; } .row-total { background-color: #fef08a; font-weight: bold; }
+        .col-total { background-color: rgba(243, 244, 246, 0.5); } .col-present { background-color: rgba(209, 250, 229, 0.3); } .col-absent { background-color: rgba(254, 226, 226, 0.3); }
+        .names-cell { text-align: left !important; font-size: 11px !important; line-height: 1.4; max-width: 150px; word-wrap: break-word; }
+        .absent-name { color: #ef4444; margin-bottom: 2px; } .leave-name { color: #f59e0b; margin-bottom: 2px; }
+        @media print { body { padding: 0; background: white; } .a4-page { box-shadow: none; width: 100%; height: auto; padding: 0; } }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useMemo } = React;
+        const { motion, AnimatePresence } = window.Motion;
+
+        // ⚠️ นำลิงก์ Web App (ที่ลงท้ายด้วย /exec) จากขั้นตอนที่ 1 มาวางตรงนี้แทนที่เครื่องหมายคำพูด
+        const GOOGLE_SCRIPT_API_URL = "https://script.google.com/macros/s/AKfycbyWEQYLVKEnAqLcfYqBjt7GaoPxQyRGcJSG5VIU1k0i5-4PYEereSKssNMTaGRQC5y5/exec"; 
+
+        const App = () => {
+            const [totalStudentsData, setTotalStudentsData] = useState([]);
+            const [attendanceRaw, setAttendanceRaw] = useState([]);
+            const [loading, setLoading] = useState(true);
+            const [lastUpdate, setLastUpdate] = useState(new Date());
+
+            const loadDataFromAPI = () => {
+                setLoading(true);
+                fetch(GOOGLE_SCRIPT_API_URL)
+                    .then(res => res.json())
+                    .then(data => {
+                        setTotalStudentsData(data.totalStudents || []);
+                        setAttendanceRaw(data.attendanceRaw || []);
+                        setLastUpdate(new Date());
+                        setLoading(false);
+                    })
+                    .catch(err => {
+                        console.error("Error fetching data:", err);
+                        setLoading(false);
+                    });
+            };
+
+            useEffect(() => {
+                loadDataFromAPI();
+                const interval = setInterval(loadDataFromAPI, 60000); // รีเฟรชทุกๆ 1 นาที
+                return () => clearInterval(interval);
+            }, []);
+
+            const dateInfo = useMemo(() => {
+                const today = new Date();
+                const yyyy = today.getFullYear();
+                const mm = String(today.getMonth() + 1).padStart(2, '0');
+                const dd = String(today.getDate()).padStart(2, '0');
+                const thaiMonths = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
+                return {
+                    searchFormat: `${yyyy}-${mm}-${dd}`,
+                    thaiFormat: `${today.getDate()} ${thaiMonths[today.getMonth()]} ${yyyy + 543}`
+                };
+            }, [lastUpdate]);
+
+            const processedData = useMemo(() => {
+                if (totalStudentsData.length === 0) return [];
+                return totalStudentsData.map(gradeInfo => {
+                    const absentees = attendanceRaw.filter(a => a.Date === dateInfo.searchFormat && a.Grade === gradeInfo.grade && (a.Status === 'ขาด' || a.Status === 'ลา'));
+                    let absentBoy = 0, absentGirl = 0;
+                    absentees.forEach(a => {
+                        if (a.Name && (a.Name.startsWith('ด.ช.') || a.Name.startsWith('นาย'))) absentBoy++;
+                        else if (a.Name && (a.Name.startsWith('ด.ญ.') || a.Name.startsWith('น.ส.'))) absentGirl++;
+                    });
+                    const totalAbsent = absentBoy + absentGirl;
+                    return {
+                        ...gradeInfo,
+                        present: { boy: Math.max(0, gradeInfo.boy - absentBoy), girl: Math.max(0, gradeInfo.girl - absentGirl), total: Math.max(0, gradeInfo.total - totalAbsent) },
+                        absent: { boy: absentBoy, girl: absentGirl, total: totalAbsent },
+                        percentPresent: gradeInfo.total > 0 ? ((Math.max(0, gradeInfo.total - totalAbsent) / gradeInfo.total) * 100).toFixed(1) : "0.0",
+                        percentAbsent: gradeInfo.total > 0 ? ((totalAbsent / gradeInfo.total) * 100).toFixed(1) : "0.0",
+                        absentList: absentees
+                    };
+                });
+            }, [totalStudentsData, attendanceRaw, dateInfo]);
+
+            const grandTotal = useMemo(() => {
+                return processedData.reduce((acc, curr) => {
+                    acc.baseBoy += curr.boy; acc.baseGirl += curr.girl; acc.baseTotal += curr.total;
+                    acc.presentBoy += curr.present.boy; acc.presentGirl += curr.present.girl; acc.presentTotal += curr.present.total;
+                    acc.absentBoy += curr.absent.boy; acc.absentGirl += curr.absent.girl; acc.absentTotal += curr.absent.total;
+                    return acc;
+                }, { baseBoy: 0, baseGirl: 0, baseTotal: 0, presentBoy: 0, presentGirl: 0, presentTotal: 0, absentBoy: 0, absentGirl: 0, absentTotal: 0 });
+            }, [processedData]);
+
+            return (
+                <motion.div initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} className="a4-page">
+                    <div className="flex justify-between items-center mb-5 border-b-4 border-indigo-500 pb-3">
+                        <div>
+                            <h1 className="text-2xl font-bold text-gray-800">รายงานสรุปการมาเรียนประจำวัน</h1>
+                            <h2 className="text-xl text-indigo-600 font-semibold mt-0.5">โรงเรียนวัดบางปูน</h2>
+                        </div>
+                        <div className="text-right">
+                            <div className="text-gray-700 font-medium text-base">ประจำวันที่: <span className="text-gray-900 font-bold">{dateInfo.thaiFormat}</span></div>
+                            <div className="text-xs text-gray-500 mt-1 flex items-center justify-end gap-1.5">
+                                {loading ? <span className="text-indigo-600 font-medium">กำลังรีเฟรช...</span> : <span>อัปเดตเรียลไทม์ล่าสุด: {lastUpdate.toLocaleTimeString('th-TH')} น.</span>}
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-4 mb-5">
+                        <div className="bg-gradient-to-r from-blue-500 to-indigo-600 rounded-lg p-3.5 text-white shadow-sm">
+                            <div className="text-xs opacity-90 mb-0.5">นักเรียนทั้งหมด</div>
+                            <div className="text-3xl font-bold">{grandTotal.baseTotal} <span className="text-sm font-normal">คน</span></div>
+                        </div>
+                        <div className="bg-gradient-to-r from-emerald-400 to-green-500 rounded-lg p-3.5 text-white shadow-sm">
+                            <div className="text-xs opacity-90 mb-0.5">มาเรียนวันนี้</div>
+                            <div className="text-3xl font-bold">{grandTotal.presentTotal} <span className="text-sm font-normal">คน ({grandTotal.baseTotal > 0 ? ((grandTotal.presentTotal/grandTotal.baseTotal)*100).toFixed(1) : 0}%)</span></div>
+                        </div>
+                        <div className="bg-gradient-to-r from-rose-400 to-red-500 rounded-lg p-3.5 text-white shadow-sm">
+                            <div className="text-xs opacity-90 mb-0.5">ขาด / ลา วันนี้</div>
+                            <div className="text-3xl font-bold">{grandTotal.absentTotal} <span className="text-sm font-normal">คน ({grandTotal.baseTotal > 0 ? ((grandTotal.absentTotal/grandTotal.baseTotal)*100).toFixed(1) : 0}%)</span></div>
+                        </div>
+                    </div>
+
+                    <div className="overflow-hidden rounded-lg border border-gray-200 shadow-sm">
+                        <table className="w-full dashboard-table border-collapse">
+                            <thead>
+                                <tr className="bg-gray-800 text-white">
+                                    <th rowSpan="2" className="w-[14%]">ชั้น/ห้อง</th>
+                                    <th colSpan="3" className="w-[15%] bg-gray-700">ทั้งหมด</th>
+                                    <th colSpan="3" className="w-[15%] bg-emerald-600">มาเรียน</th>
+                                    <th colSpan="3" className="w-[15%] bg-rose-600">ขาด/ลา</th>
+                                    <th colSpan="2" className="w-[12%] bg-indigo-600">ร้อยละ (%)</th>
+                                    <th rowSpan="2" className="w-[29%]">รายชื่อคนขาด / คนลา</th>
+                                </tr>
+                                <tr className="bg-gray-100 text-gray-700">
+                                    <th>ช</th><th>ญ</th><th>รวม</th><th>ช</th><th>ญ</th><th className="text-emerald-600">รวม</th><th>ช</th><th>ญ</th><th className="text-rose-600">รวม</th><th className="text-emerald-600">มา</th><th className="text-rose-600">ขาด</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <AnimatePresence>
+                                    {processedData.map((row) => (
+                                        <tr key={row.grade} className={`${row.type === 'kindergarten' ? 'row-kindergarten' : ''} ${row.type === 'primary' ? 'row-primary' : ''} ${row.type === 'secondary' ? 'row-secondary' : ''}`}>
+                                            <td className="font-medium text-left px-2.5">{row.grade}</td>
+                                            <td className="col-total">{row.boy}</td><td className="col-total">{row.girl}</td><td className="col-total font-bold">{row.total}</td>
+                                            <td className="col-present">{row.present.boy}</td><td className="col-present">{row.present.girl}</td><td className="col-present font-bold text-emerald-700">{row.present.total}</td>
+                                            <td className="col-absent">{row.absent.boy}</td><td className="col-absent">{row.absent.girl}</td><td className="col-absent font-bold text-rose-700">{row.absent.total}</td>
+                                            <td className="font-bold text-emerald-600">{row.percentPresent}%</td><td className="font-bold text-rose-600">{row.percentAbsent}%</td>
+                                            <td className="names-cell bg-white">
+                                                {row.absentList.length > 0 ? (
+                                                    <div className="flex flex-col gap-0.5">
+                                                        {row.absentList.map((st, i) => <div key={i} className={st.Status === 'ลา' ? 'leave-name' : 'absent-name'}>• {st.Name} ({st.Status})</div>)}
+                                                    </div>
+                                                ) : <span className="text-gray-400 text-xs italic">✔ มาครบ</span>}
+                                            </td>
+                                        </tr>
+                                    ))}
+                                    {processedData.length > 0 && (
+                                        <tr className="row-total border-t-2 border-gray-400">
+                                            <td className="text-center">รวมทั้งสิ้น</td>
+                                            <td>{grandTotal.baseBoy}</td><td>{grandTotal.baseGirl}</td><td>{grandTotal.baseTotal}</td>
+                                            <td className="text-emerald-700">{grandTotal.presentBoy}</td><td className="text-emerald-700">{grandTotal.presentGirl}</td><td className="text-emerald-700">{grandTotal.presentTotal}</td>
+                                            <td className="text-rose-700">{grandTotal.absentBoy}</td><td className="text-rose-700">{grandTotal.absentGirl}</td><td className="text-rose-700">{grandTotal.absentTotal}</td>
+                                            <td className="text-emerald-700">{grandTotal.baseTotal > 0 ? ((grandTotal.presentTotal / grandTotal.baseTotal) * 100).toFixed(1) : 0}%</td>
+                                            <td className="text-rose-700">{grandTotal.baseTotal > 0 ? ((grandTotal.absentTotal / grandTotal.baseTotal) * 100).toFixed(1) : 0}%</td>
+                                            <td className="bg-white"></td>
+                                        </tr>
+                                    )}
+                                </AnimatePresence>
+                            </tbody>
+                        </table>
+                    </div>
+                </motion.div>
+            );
+        };
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
